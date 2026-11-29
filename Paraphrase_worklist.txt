@@ -1,0 +1,169 @@
+GeoDiffusion AI - paragraphs to paraphrase (in report order)
+
+How: copy one paragraph -> QuillBot -> paste into Notepad -> copy from Notepad -> paste over the same paragraph in GeoDiffusion_AI_Report_final.docx.
+Check each result still says the same facts (numbers, model names, citations like [5] must stay).
+
+===== 1. Section: ABSTRACT =====
+Satellite images are often degraded by noise, blur, haze and low resolution, and these defects reduce the accuracy of automatic land-cover maps. This report describes GeoDiffusion AI, a working platform that measures image quality, restores the image with a pretrained latent diffusion model or with classical OpenCV methods, segments land cover with a SegFormer-B0 model fine-tuned on the LoveDA dataset, extracts buildings and roads with SAM 2, detects change between two dates, and writes a short report with a local large language model. We put it all behind a FastAPI server, a SQLite/PostGIS database and a Streamlit map page, so a user does not need to write any code.
+
+===== 2. Section: ABSTRACT =====
+The report gives 14 functional and 8 non-functional requirements, the full design (architecture, modules, database, API, data-flow, use-case and sequence diagrams), the implementation, and a controlled experimental protocol. For this test we damage labelled LoveDA images in four ways and run segmentation before and after the fix, so the fix is graded on map accuracy and not just on how the picture looks.
+
+===== 3. Section: ABSTRACT =====
+Every module is built, and the unit tests and a full API test pass. The quantitative comparison runs on a CPU-only laptop; its results will be added to the final version of this report.
+
+===== 4. Section: ACKNOWLEDGEMENT =====
+We thank our guide, Mr. Binay Kumar Singh, who gave us his time, pushed us to ask a question we could actually measure rather than just build a demo, and read our drafts patiently.
+
+===== 5. Section: 1.1  Purpose =====
+Optical satellite images are used every day to map cities, crops, forests and floods. A large share of those images is not clean. Thin cloud and haze wash out contrast, sensor noise adds grain, motion and optics add blur, and free missions such as Sentinel-2 record most land at 10 m per pixel, which is coarse for buildings and roads [1]. A land-cover model trained on clear images then gets something it has not seen before, and the map it draws gets worse.
+
+===== 6. Section: 1.2  Problem Statement and Objectives =====
+Read GeoTIFF and normal images, keep their map location, and find out what kind of damage each image has.
+
+===== 7. Section: 1.2  Problem Statement and Objectives =====
+Fix noise, blur, haze and low resolution with a pretrained latent diffusion model, and also with plain OpenCV methods for comparison.
+
+===== 8. Section: 1.2  Problem Statement and Objectives =====
+Train SegFormer further on LoveDA so it understands satellite land cover, and use SAM 2 to outline buildings and roads.
+
+===== 9. Section: 1.2  Problem Statement and Objectives =====
+Compare two dates to spot lost vegetation, floods and new buildings, and let an LLM write a short report from the numbers.
+
+===== 10. Section: 1.2  Problem Statement and Objectives =====
+Make all of this usable through a REST API, a map database and a dashboard.
+
+===== 11. Section: 1.2  Problem Statement and Objectives =====
+Test clean, damaged, OpenCV-fixed and diffusion-fixed images against the same correct labels, and note both the gains and the losses.
+
+===== 12. Section: 1.3  Scope and Users =====
+Input can be a Sentinel-2 or Landsat GeoTIFF, or a plain PNG/JPG. Everything runs on our laptop CPU, and a GPU is used only if one is there. This is a student prototype, so it covers small areas and its maps are estimates that should be checked.
+
+===== 13. Section: 1.3  Scope and Users =====
+We had five kinds of users in mind. City planners want built-up area and roads, disaster teams want flooded area, and environment staff want forest loss. Students can use the evaluation part to try their own methods, and officers who only need the result can just read the report.
+
+===== 14. Section: 1.5.5  Does enhancement help the downstream task? =====
+We could not find a study that uses a ready-made diffusion model to clean satellite images before land-cover mapping, tries several kinds of damage, and compares it with a classical method in the same setup.
+
+===== 15. Section: 1.6  Research Gap and Method =====
+Usually, cleaning an image and analysing it are done in different tools, and the cleaning is judged by eye or by PSNR. We joined both into one pipeline and judged the cleaning by the map that comes out. We took labelled images, damaged them in four set ways, fixed them with both methods, mapped every version with the same model and scored them on the same labels. If the fixed image gives a better score, the fix helped. In the app, the same pipeline runs on real Sentinel-2 images.
+
+===== 16. Section: 2.  Software Requirements Specification (SRS) =====
+We gave each requirement an ID so we can point to the module that does it (Chapter 3) and the test that checks it (Chapter 4). We set the Must/Should priority ourselves based on what the experiment needs.
+
+===== 17. Section: 2.2  Research / Experimental Requirements =====
+RR-1: Damaged and fixed images are compared using the same pictures, model and scoring.
+
+===== 18. Section: 2.2  Research / Experimental Requirements =====
+RR-2: The split, image size, damage settings and seeds are fixed and noted.
+
+===== 19. Section: 2.2  Research / Experimental Requirements =====
+RR-3: Model names, number of steps, machine details and library versions are saved with the results.
+
+===== 20. Section: 2.2  Research / Experimental Requirements =====
+RR-4: We report image scores (PSNR, SSIM) as well as map scores (mIoU, IoU per class, and building/road precision, recall and F1).
+
+===== 21. Section: 2.2  Research / Experimental Requirements =====
+RR-5: If fixing an image makes the map worse, we say so.
+
+===== 22. Section: 2.4  Assumptions and Constraints =====
+We had no NVIDIA GPU, so we used ready-made models and only short training instead of training our own diffusion model.
+
+===== 23. Section: 2.4  Assumptions and Constraints =====
+Correct labels are only available for LoveDA (0.3 m RGB). For Sentinel-2 we can only look at the result and see if two methods agree.
+
+===== 24. Section: 2.4  Assumptions and Constraints =====
+If thick cloud fully covers the ground, one image is not enough to recover it; we treat it as haze and mark it.
+
+===== 25. Section: 2.4  Assumptions and Constraints =====
+The diffusion model learnt from normal photos (OpenImages), not satellite data, so some detail it adds may be made up.
+
+===== 26. Section: 2.4  Assumptions and Constraints =====
+The LLM only puts our numbers into words and is told not to add anything, but its text should still be checked against the figures.
+
+===== 27. Section: 2.4  Assumptions and Constraints =====
+Different damage levels, image sizes or models could change the numbers.
+
+===== 28. Section: 3.1  System Architecture =====
+Figure 3.1 shows the four layers. The user works in the Streamlit page in a browser, and it sends HTTP/JSON requests to FastAPI. FastAPI saves the upload, starts the work in the background and keeps answering “is it done?” requests. The pipeline runs the AI steps one by one, saves images and GeoJSON as files, and puts the details and shapes in the database.
+
+===== 29. Section: 3.1  System Architecture =====
+We made three choices on purpose. Both restorers have the same restore(image, branch, quality) function, so we can switch between them anywhere. The models are downloaded once into a folder, after which no internet is needed and the images stay on the machine. And if SAM 2 or the LLM is missing, the run still finishes and the report mentions what was skipped.
+
+===== 30. Section: 3.1  System Architecture =====
+The steps of one run are shown in Figure 3.2.
+
+===== 31. Section: 3.3.1  Quality assessment and routing =====
+We work out five numbers from the grey image I. For blur we use the variance of the Laplacian, where a low value means blurred. Noise is estimated with Immerkær’s method [21], which filters the image with a kernel that cancels smooth structure and keeps noise:
+
+===== 32. Section: 3.3.2  Diffusion-based restoration =====
+This model only knows how to super-resolve. We turn it into a restorer for all four degradations with one idea (Figure 3.3): move the image to a quarter of its resolution, where the degradation is weak, then let the diffusion model regenerate the full-resolution detail. Area-averaging 16 pixels into one lowers independent noise by a factor of four, and a blur of 2.5 pixels becomes smaller than one pixel. Hazy images go through the dark-channel dehaze first, and very noisy ones get a light non-local-means clean first. Images larger than 128×128 at low resolution are processed in overlapping 128-pixel tiles that are blended with linear weights. At the end we copy the colour mean and spread of the input in LAB space, because the diffusion output tends to shift colours a bit.
+
+===== 33. Section: 3.3.5  Infrastructure extraction (SAM 2) =====
+SAM 2.1-tiny [15] encodes the image once. Every building blob that SegFormer finds is given to SAM 2 as a box, and every road blob as three points along its middle, since a box around a long slanted road would take in too much land around it. A returned mask is accepted only if its IoU with the prompting region is at least 0.2 and it is at most four times larger, which stops SAM from spreading into neighbouring fields. If a SAM mask passes this check, it takes the place of SegFormer’s pixels for that object.
+
+===== 34. Section: 3.6  User Interface Design =====
+On the left is a sidebar to pick the restoration method and branch and to turn SegFormer and SAM 2 on or off. The seven tabs go in the order a user works: Upload & run, Quality, Before/after, Map & layers, Change detection, Evaluation, and Report & export. A progress bar shows how far a long run has got. In Before/after you drag a slider across the two images, which helps to see small changes.
+
+===== 35. Section: 3.7  Data Flow Diagrams =====
+In the Level 0 diagram (Figure 3.5) the system is a single bubble: images and settings go in, and fixed images, map layers, change maps, reports and downloads come out.
+
+===== 36. Section: 3.7  Data Flow Diagrams =====
+Level 1 (Figure 3.6) opens it up into seven processes and three stores. Steps 1.0–4.0 handle one image, 5.0 compares two saved scenes, and 6.0 and 7.0 use the saved results for the report, the map and the downloads.
+
+===== 37. Section: 3.8  Use-Case Diagram =====
+Figure 3.7 has a single actor, the user. All the use cases can be done from the dashboard.
+
+===== 38. Section: 3.9  Sequence Diagram =====
+Figure 3.8 traces one request. The process call gives back a run ID straight away, and the dashboard keeps checking the status while the work goes on, so the page does not hang during the slow diffusion step.
+
+===== 39. Section: 3.10  Experimental Design =====
+Degradations. Table 3.4 lists the four kinds of damage applied to each clean test image. The parameters were chosen to be clearly visible but not destructive, and every degradation uses a fixed seed per image.
+
+===== 40. Section: 4.1  Program Architecture =====
+The code is laid out like the modules in Section 3.2. Each module is one file in backend/app/services; pipeline.py runs them in order and main.py holds the API. The scripts folder has the steps to rebuild this report: downloading models and data, training, the experiment, the Sentinel-2 demo and the graphs. run_all.py runs these one after another and skips what is already done, so we could just restart it when it stopped. Settings are in configs/default.yaml and get copied into each result file.
+
+===== 41. Section: 4.2  Outline of Code =====
+Listings 4.1–4.3 are cut-down versions of our code, without the error handling and logging.
+
+===== 42. Section: 4.3  User Interfaces: Front End and Back End =====
+START_APP.bat starts the API and the dashboard. FastAPI makes its own help page at /docs, and we tested every endpoint from there.
+
+===== 43. Section: 4.3  User Interfaces: Front End and Back End =====
+The seven dashboard tabs are described in Section 3.6. We will add screenshots in the final copy.
+
+===== 44. Section: 4.4.1  Verification and testing =====
+Every module was first tested without downloading any model, so that errors in the code could be separated from model behaviour. All the unit tests in Table 4.2 pass.
+
+===== 45. Section: 4.4.4  Limitations =====
+Ground under thick cloud cannot be brought back from one image.
+
+===== 46. Section: 4.4.4  Limitations =====
+We have no correct change map for Sentinel-2, and we chose its thresholds ourselves.
+
+===== 47. Section: 5.  Conclusion and Future Scope =====
+In this project we built GeoDiffusion AI. It checks a satellite image, cleans it with a diffusion model or with OpenCV, maps land cover with SegFormer, outlines buildings and roads with SAM 2, finds changes between two dates and writes a short report. It has an API, a map database and a dashboard, and it runs on a normal laptop.
+
+===== 48. Section: 5.  Conclusion and Future Scope =====
+We also set up a test that grades the cleaning by its effect on the map: the same labelled images are mapped clean, damaged and fixed, and all are scored on the same labels. This can show where cleaning helps and also where a sharper picture fools the model, which is the main danger with generative methods.
+
+===== 49. Section: 5.  Conclusion and Future Scope =====
+All modules are built and pass the unit tests and the full API test. The experiment numbers are still being produced on our laptop and will go into the final copy.
+
+===== 50. Section: 5.1  Future Scope =====
+Train the diffusion model on satellite image pairs, and train SegFormer longer on a GPU.
+
+===== 51. Section: 5.1  Future Scope =====
+Show SegFormer damaged images during training and see if that beats cleaning first.
+
+===== 52. Section: 5.1  Future Scope =====
+Fill thick-cloud areas using Sentinel-1 radar or another date.
+
+===== 53. Section: 5.1  Future Scope =====
+Run the diffusion model with a few seeds and mark where the outputs disagree, to show made-up detail.
+
+===== 54. Section: 5.1  Future Scope =====
+Check the change maps against labelled change datasets and government land records.
+
+===== 55. Section: 5.1  Future Scope =====
+Send heavy jobs to a GPU queue so full Sentinel-2 tiles can be handled.
