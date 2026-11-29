@@ -1,0 +1,38 @@
+# Tested on Python 3.11-3.13 (Windows / Linux), CPU only. torch from PyPI is the CPU build on Windows.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.18
+pydantic>=2.8
+python-dotenv>=1.0
+PyYAML>=6.0
+numpy>=1.26
+Pillow>=10.4
+opencv-python-headless>=4.10
+rasterio>=1.4
+shapely>=2.0
+sqlalchemy>=2.0
+psycopg2-binary>=2.9
+requests>=2.32
+pandas>=2.2
+scikit-image>=0.24
+matplotlib>=3.9
+psutil>=5.9
+# deep learning
+torch>=2.4
+torchvision>=0.19
+transformers==5.24.0
+diffusers==0.43.0
+accelerate>=1.0
+safetensors>=0.4
+huggingface_hub>=0.30
+# dashboard
+streamlit==1.67.0
+folium>=0.18
+streamlit-folium>=0.24
+# data download
+remotezip>=0.12
+pystac-client>=0.8
+planetary-computer>=1.0
+# tests
+pytest>=8
+httpx>=0.27

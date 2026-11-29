@@ -1,0 +1,49 @@
+# GeoDiffusion AI - default configuration.
+# Every value here is logged with each processing run so experiments are reproducible (NFR-03).
+
+models_dir: models
+
+diffusion:
+  enabled: true
+  # Pretrained latent-diffusion 4x super-resolution model (Rombach et al., CVPR 2022).
+  model_id: CompVis/ldm-super-resolution-4x-openimages
+  steps: 25            # DDIM sampling steps
+  eta: 1.0
+  seed: 42
+  scale: 4             # fixed by the checkpoint
+
+segformer:
+  # Fine-tuned on LoveDA by scripts/finetune_segformer.py. If that folder does not exist
+  # the pipeline falls back to the ADE20K checkpoint with a class mapping.
+  landcover_model: models/segformer-b0-loveda
+  fallback_model: nvidia/segformer-b0-finetuned-ade-512-512
+  input_size: 512
+
+sam2:
+  enabled: true
+  model_id: facebook/sam2.1-hiera-tiny
+  min_component_px: 40     # ignore tiny SegFormer blobs when building prompts
+  max_prompts: 48
+
+quality:
+  blur_laplacian_threshold: 120.0
+  noise_sigma_threshold: 8.0
+  haze_dark_channel_threshold: 0.35
+  cloud_fraction_threshold: 0.08
+  lowres_hf_threshold: 0.020
+
+change_detection:
+  pixel_threshold: 0.15
+  ndvi_drop: 0.20
+  ndwi_rise: 0.20
+  ndbi_rise: 0.10
+  min_region_px: 30
+
+report:
+  provider: auto            # auto | ollama | openai | template
+  ollama_url: http://127.0.0.1:11434
+  ollama_model: llama3.2:3b
+
+tiling:
+  tile_size: 512
+  overlap: 32
